@@ -25,6 +25,9 @@ BloodHound · LDIF · CSV · Kerberos · Delegation · Attack Paths · Grade</p>
 
 ## 📌 Overview
 
+> 🔓 **OAD is fully open source.** The complete source code is published in this
+> repository under the GNU GPL-3.0. Nothing is hidden: read it, build it, audit it.
+
 OAD audits Active Directory data **offline**. It reads exports that were
 collected elsewhere (BloodHound / SharpHound JSON, `ldapsearch` LDIF, CSV dumps)
 and reports misconfigurations, attack paths to Domain Admins and an overall
@@ -141,7 +144,7 @@ oad/
 
 ## 🔍 Transparency
 
-The full source is in this repository, so you can read exactly what OAD does.
+OAD is fully open source: the complete code is in this repository, so you can read exactly what it does.
 **No telemetry, no analytics, no licence check-in.** OAD only reads the files
 you give it. Verify it yourself:
 
