@@ -205,9 +205,9 @@ def module_inventory() -> None:
                 wrap_print(g["extra"]["gpcpath"], indent=6)
     elif ch == "6":
         rows = []
-        for name, info in sorted(ad.privileged_users().items()):
-            rows.append([name[:40], sev_label(info["level"]),
-                         ", ".join(info["groups"][:3])])
+        for name, pinfo in sorted(ad.privileged_users().items()):
+            rows.append([name[:40], sev_label(pinfo["level"]),
+                         ", ".join(pinfo["groups"][:3])])
         table(["User", "Level", "Groups"], rows[:60])
     elif ch == "7":
         if not ad.trusts:
