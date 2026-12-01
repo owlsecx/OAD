@@ -44,6 +44,6 @@
 #          --fail-on, --list-rules, --paths, --no-color ...)
 # ============================================================
 
-__version__ = "1.0.0"
+__version__ = "1.0.1"
 __author__  = "khaled.s.haddad"
 __website__ = "owlsec.org"

@@ -9,11 +9,11 @@ BloodHound · LDIF · CSV · Kerberos · Delegation · Attack Paths · Grade</p>
   <img src="https://img.shields.io/badge/License-GPL--3.0-0a0a0a?style=flat-square&labelColor=b30000"/>
   <img src="https://img.shields.io/badge/Python-3.8%2B-0a0a0a?style=flat-square&labelColor=b30000"/>
   <img src="https://img.shields.io/badge/OwlSec-Toolkit-0a0a0a?style=flat-square&labelColor=b30000"/>
-  <img src="https://img.shields.io/badge/Version-1.0.0-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/Version-1.0.1-0a0a0a?style=flat-square&labelColor=b30000"/>
 </p>
 
 <p align="center">
-  <a href="https://github.com/owlsecx/OAD/releases/tag/v1.0.0"><b>⬇️ Download v1.0.0</b></a> ·
+  <a href="https://github.com/owlsecx/OAD/releases/tag/v1.0.1"><b>⬇️ Download v1.0.1</b></a> ·
   <a href="https://owlsec.org"><b>owlsec.org</b></a>
 </p>
 
@@ -86,7 +86,7 @@ fix next to each one. That is OAD.
 ## 📥 Install / Download
 
 **Prebuilt Linux x86-64 binary** — download `OAD` from the
-[v1.0.0 release](https://github.com/owlsecx/OAD/releases/tag/v1.0.0):
+[v1.0.1 release](https://github.com/owlsecx/OAD/releases/tag/v1.0.1):
 
 ```bash
 chmod +x OAD
