@@ -5,9 +5,9 @@ third-party components listed below. Each component remains the property of
 its respective copyright holders and is used under its own license, whose
 full text is reproduced in this file.
 
-**Owlsec LLC's own source code is proprietary and is not covered by any of
-the licenses below.** Those licenses apply only to the third-party components
-named here.
+**OAD's own source code is released under the GNU General Public License
+v3.0 (see `LICENSE`).** The licenses below apply only to the third-party
+components named here.
 
 - Tool binary: `OAD`
 - SHA-256: `4fbabce58e855f90b1c74656e57d991b6f829b8ccffde9c928484277c6a9a690`

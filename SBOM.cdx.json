@@ -31,7 +31,7 @@
       "licenses": [
         {
           "license": {
-            "name": "Proprietary - (c) 2026 Owlsec LLC. All rights reserved."
+            "id": "GPL-3.0-only"
           }
         }
       ],
@@ -52,7 +52,7 @@
         },
         {
           "name": "owlsec:source-available",
-          "value": "false"
+          "value": "true"
         }
       ]
     }
