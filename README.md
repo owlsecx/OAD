@@ -1,15 +1,21 @@
-# 🦉 OAD
+<h1 align="center">🦉 OAD</h1>
+
+<p align="center"><b>Active Directory Offline Auditor</b><br/>
+BloodHound · LDIF · CSV · Kerberos · Delegation · Attack Paths · Grade</p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Platform-Linux-0a0c10?style=flat-square"/>
-  <img src="https://img.shields.io/badge/Category-OReconnaissance-blue?style=flat-square"/>
-  <img src="https://img.shields.io/badge/License-GPL--3.0-blue?style=flat-square"/>
-  <img src="https://img.shields.io/badge/Python-3.8%2B-3776ab?style=flat-square"/>
-  <img src="https://img.shields.io/badge/Part%20of-OwlSec%20Toolkit-7b5ea7?style=flat-square"/>
-  <img src="https://img.shields.io/badge/Version-1.0.0-cyan?style=flat-square"/>
+  <img src="https://img.shields.io/badge/Platform-Linux-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/Category-OReconnaissance-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/License-GPL--3.0-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/Python-3.8%2B-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/OwlSec-Toolkit-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/Version-1.0.0-0a0a0a?style=flat-square&labelColor=b30000"/>
 </p>
 
-> **OAD** — Active Directory Offline Auditor
+<p align="center">
+  <a href="https://github.com/owlsecx/OAD/releases/tag/v1.0.0"><b>⬇️ Download v1.0.0</b></a> ·
+  <a href="https://owlsec.org"><b>owlsec.org</b></a>
+</p>
 
 ---
 
@@ -133,16 +139,15 @@ oad/
 
 ---
 
-## 🔍 Verification & Transparency
+## 🔍 Transparency
 
 The full source is in this repository, so you can read exactly what OAD does.
-
-**No telemetry, no analytics, no licence check-in.** OAD does not phone home.
-Verify that claim yourself:
+**No telemetry, no analytics, no licence check-in.** OAD only reads the files
+you give it. Verify it yourself:
 
 ```bash
 sudo strace -f -e trace=network ./OAD --help   # watch every network call
-firejail --net=none ./OAD --help               # deny the network entirely
+firejail --net=none ./OAD --help               # run with no network at all
 ```
 
 Release signing, GPL compliance and vulnerability reporting:
@@ -150,9 +155,17 @@ Release signing, GPL compliance and vulnerability reporting:
 
 ---
 
+## 🤝 Feedback
+
+Found a bug or have an idea for a new rule? Open an
+[issue](https://github.com/owlsecx/OAD/issues). Pull requests are welcome.
+
+---
+
 ## 📦 Part of OwlSec Toolkit
 
-This tool is part of the **OwlSec** suite — a collection of 275+ security and privacy tools.
+OAD is part of the **OwlSec Toolkit**: 275+ original security and privacy tools,
+shipped in [Owl OS](https://github.com/owlsecx/owl-os).
 
 🔗 [owlsec.org](https://owlsec.org)
 
