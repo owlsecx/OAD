@@ -135,11 +135,7 @@ oad/
 
 ## 🔍 Verification & Transparency
 
-- [`SBOM.cdx.json`](SBOM.cdx.json) — CycloneDX inventory of the prebuilt
-  binary: SHA-256, bundled CPython version, and every bundled library with its
-  exact version and license.
-- [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md) — license notices for the
-  third-party components bundled in the prebuilt binary.
+The full source is in this repository, so you can read exactly what OAD does.
 
 **No telemetry, no analytics, no licence check-in.** OAD does not phone home.
 Verify that claim yourself:
