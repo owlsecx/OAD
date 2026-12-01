@@ -1,0 +1,13 @@
+#!/usr/bin/env xdg-open
+
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=OAD
+Comment=Active Directory offline auditor — BloodHound / LDIF / CSV misconfig & attack-path analysis
+Exec=OAD
+Icon=/usr/share/icons/Owl.png
+Terminal=true
+Categories=ORecon;
+Keywords=OAD;owlsec;security;active-directory;bloodhound;kerberos;delegation;laps;
+StartupNotify=true
