@@ -5,11 +5,11 @@
 #
 #   Author  : khaled.s.haddad
 #   Website : owlsec.org
-#   Version : 1.0.0  — Professional Edition
+#   Version : 1.0  — Professional Edition
 #   License : GPL-3.0
 #   Python  : 3.8+
 #
-#   Changelog v1.0.0
+#   Changelog v1.0
 #   ─────────────────────────────────────────────────────────
 #   [NEW]  Strictly OFFLINE, READ-ONLY auditing of AD data that
 #          was collected elsewhere — no LDAP / network calls
@@ -44,6 +44,6 @@
 #          --fail-on, --list-rules, --paths, --no-color ...)
 # ============================================================
 
-__version__ = "1.0.1"
+__version__ = "1.0"
 __author__  = "khaled.s.haddad"
 __website__ = "owlsec.org"
