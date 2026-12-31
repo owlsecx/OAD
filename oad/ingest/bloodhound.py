@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 from typing import Any, Dict, List, Optional
 
+from ..constants import UAC
 from ..model import ADData, _blank_obj
 from ..util import as_list, short_name, to_bool, to_epoch, to_int
 
@@ -62,18 +63,26 @@ def _bh_object(kind: str, raw: Dict[str, Any], src: str) -> Dict[str, Any]:
     o["sidhistory"] = [str(s) for s in as_list(p.get("sidhistory")) if s]
     o["os"] = str(p.get("operatingsystem") or "")
     o["uac"] = to_int(p.get("useraccountcontrol"), 0)
+    if to_bool(p.get("usedeskeyonly")):
+        o["uac"] |= UAC["USE_DES_KEY_ONLY"]
+    if to_bool(p.get("encryptedtextpwdallowed")):
+        o["uac"] |= UAC["ENCRYPTED_TEXT_PWD_ALLOWED"]
     laps = p.get("haslaps")
     o["laps"] = to_bool(laps) if laps is not None else None
-    if to_bool(p.get("isdc")):
+    if to_bool(p.get("isdc")) or to_bool(raw.get("IsDC")):
         o["is_dc"] = True
-    o["allowedtodelegate"] = [ _bh_sid(x) for x in as_list(raw.get("AllowedToDelegate"))
-                               if _bh_sid(x)] + [str(x) for x in as_list(p.get("allowedtodelegate"))]
+    o["allowedtodelegate"] = list(dict.fromkeys(
+        [_bh_sid(x) for x in as_list(raw.get("AllowedToDelegate")) if _bh_sid(x)]
+        + [str(x) for x in as_list(p.get("allowedtodelegate"))]))
     o["rbcd"] = [_bh_sid(x) for x in as_list(raw.get("AllowedToAct")) if _bh_sid(x)]
     o["members"] = [_bh_sid(m) for m in as_list(raw.get("Members")) if _bh_sid(m)]
     pg = raw.get("PrimaryGroupSID") or raw.get("PrimaryGroupSid")
     if pg:
         o["memberof"].append(str(pg))
     o["localadmins"] = [_bh_sid(x) for x in _bh_results(raw.get("LocalAdmins")) if _bh_sid(x)]
+    for lg in as_list(raw.get("LocalGroups")):      # SharpHound v5 / v6 layout
+        if isinstance(lg, dict) and str(lg.get("ObjectIdentifier") or "").endswith("-544"):
+            o["localadmins"] += [_bh_sid(x) for x in _bh_results(lg) if _bh_sid(x)]
     sess: List[str] = []
     for key in ("Sessions", "PrivilegedSessions", "RegistrySessions"):
         for s in _bh_results(raw.get(key)):
@@ -110,16 +119,22 @@ def _bh_object(kind: str, raw: Dict[str, Any], src: str) -> Dict[str, Any]:
         o["extra"]["links"] = [_bh_sid(x, "GUID", "ObjectIdentifier") for x in as_list(raw.get("Links"))]
     return o
 
+# older collectors write numbers instead of names
+_BH_TRUST_DIR = {"0": "Disabled", "1": "Inbound", "2": "Outbound", "3": "Bidirectional"}
+_BH_TRUST_TYPE = {"0": "ParentChild", "1": "CrossLink", "2": "Forest", "3": "External", "4": "Unknown"}
+
 def _bh_trusts(raw: Dict[str, Any], dom: str) -> List[Dict[str, Any]]:
     out = []
     for t in as_list(raw.get("Trusts")):
         if not isinstance(t, dict):
             continue
+        ttype = _BH_TRUST_TYPE.get(str(t.get("TrustType")), str(t.get("TrustType") or ""))
         out.append({
             "source": dom,
             "target": str(t.get("TargetDomainName") or t.get("TargetDomain") or "?"),
-            "direction": str(t.get("TrustDirection") or ""),
-            "type": str(t.get("TrustType") or ""),
+            "direction": _BH_TRUST_DIR.get(str(t.get("TrustDirection")), str(t.get("TrustDirection") or "")),
+            "type": ttype,
+            "withinforest": ttype in ("ParentChild", "CrossLink", "TreeRoot"),
             "transitive": bool(to_bool(t.get("IsTransitive"))),
             "sidfiltering": to_bool(t.get("SidFilteringEnabled")),
             "tgtdelegation": to_bool(t.get("TGTDelegationEnabled")),
@@ -167,10 +182,14 @@ def parse_bloodhound(text: str, src: str, ad: ADData) -> Dict[str, Any]:
             ad.add(o)
             stat["objects"] += 1
             if kind == "domain":
-                ad.trusts.extend(_bh_trusts(raw, o["name"]))
+                for t in _bh_trusts(raw, o["name"]):
+                    ad.add_trust(t)
         except Exception as e:  # never die on a single odd object
             stat["errors"] += 1
             ad.warnings.append(f"{src}: skipped object ({e.__class__.__name__}: {e})")
+    if stat.get("salvaged"):
+        ad.warnings.append(f"{src}: file is truncated - only {stat['objects']} complete "
+                           "object(s) were recovered, results are incomplete")
     return stat
 
 def _guess_bh_type(items: List[Any], src: str) -> str:

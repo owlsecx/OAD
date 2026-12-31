@@ -59,7 +59,8 @@ def to_epoch(v: Any) -> Optional[float]:
         return int(m.group(1)) / 1000.0
     fmts = ("%Y-%m-%dT%H:%M:%S.%fZ", "%Y-%m-%dT%H:%M:%SZ", "%Y-%m-%dT%H:%M:%S",
             "%Y-%m-%d %H:%M:%S", "%Y-%m-%d", "%m/%d/%Y %I:%M:%S %p",
-            "%m/%d/%Y %H:%M:%S", "%m/%d/%Y", "%d/%m/%Y %H:%M:%S", "%d.%m.%Y %H:%M:%S")
+            "%m/%d/%Y %H:%M:%S", "%m/%d/%Y", "%d/%m/%Y %H:%M:%S", "%d/%m/%Y",
+            "%d.%m.%Y %H:%M:%S", "%d.%m.%Y")
     s2 = re.sub(r"([+-]\d{2}):?(\d{2})$", "", s.replace("+00:00", "Z")) if "T" in s else s
     for f in fmts:
         try:
@@ -127,10 +128,10 @@ def as_list(v: Any) -> List[Any]:
     return [v]
 
 def short_name(name: str) -> str:
-    """'JDOE@CORP.LOCAL' -> 'JDOE', 'CN=J Doe,OU=..' -> 'J Doe'."""
+    """'JDOE@CORP.LOCAL' -> 'JDOE', 'CN=Doe\\, J,OU=..' -> 'Doe, J'."""
     s = str(name or "")
     if s.upper().startswith("CN="):
-        return s[3:].split(",", 1)[0]
+        return re.split(r"(?<!\\),", s[3:], maxsplit=1)[0].replace("\\,", ",")
     return s.split("@", 1)[0]
 
 def dn_to_domain(dn: str) -> str:

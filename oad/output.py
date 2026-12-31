@@ -3,6 +3,7 @@ from __future__ import annotations
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any, Dict
 
 from .config import CONFIG, _APP_DIR
 from .ui import C, color, err, info, ok, warn
@@ -41,7 +42,7 @@ def offer_save(result: str, default_name: str, ask_first: bool = True) -> None:
             err("No path entered."); return
         custom_p = Path(custom).expanduser()
         if custom_p.suffix and not custom_p.is_dir():
-            _write_file(custom_p, result)
+            _save_checked(custom_p, result)
             return
         base_dir = custom_p
     else:
@@ -49,7 +50,10 @@ def offer_save(result: str, default_name: str, ask_first: bool = True) -> None:
         base_dir = Path(_sd).expanduser()
     fname_r = input(color(f"  [»] Filename [{default_name}]: ", C.CYAN)).strip()
     fname   = fname_r if fname_r else default_name
-    target  = base_dir / fname
+    _save_checked(base_dir / fname, result)
+
+def _save_checked(target: Path, result: str) -> None:
+    """Write the file, asking first when it already exists."""
     if target.exists():
         ow = input(color(f"  [!] File exists: {target}. Overwrite? [y/N]: ", C.ORANGE)).strip().lower()
         if ow != "y":
@@ -76,6 +80,9 @@ def offer_clipboard(result: str) -> None:
     if cp != "y":
         return
     text = result
+    # these programs stay in the background, so their output must not be a pipe
+    quiet: Dict[str, Any] = {"input": text.encode(), "check": True, "timeout": 5,
+                             "stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL}
     try:
         if sys.platform == "darwin":
             subprocess.run("pbcopy", input=text.encode(), check=True,
@@ -83,19 +90,16 @@ def offer_clipboard(result: str) -> None:
         elif sys.platform.startswith("linux"):
             try:
                 subprocess.run(
-                    ["xclip", "-selection", "clipboard"],
-                    input=text.encode(), check=True, capture_output=True, timeout=5
+                    ["xclip", "-selection", "clipboard"], **quiet
                 )
             except (FileNotFoundError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
                 try:
                     subprocess.run(
-                        ["xsel", "--clipboard", "--input"],
-                        input=text.encode(), check=True, capture_output=True, timeout=5
+                        ["xsel", "--clipboard", "--input"], **quiet
                     )
                 except (FileNotFoundError, subprocess.CalledProcessError, subprocess.TimeoutExpired):
                     subprocess.run(
-                        ["wl-copy"],
-                        input=text.encode(), check=True, capture_output=True, timeout=5
+                        ["wl-copy"], **quiet
                     )
         elif sys.platform == "win32":
             subprocess.run("clip", input=text.encode("utf-16-le"),

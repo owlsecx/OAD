@@ -4,16 +4,16 @@
 BloodHound · LDIF · CSV · Kerberos · Delegation · Attack Paths · Grade</p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Platform-Linux-0a0a0a?style=flat-square&labelColor=b30000" alt="Platform Linux"/>
-  <img src="https://img.shields.io/badge/Category-OReconnaissance-0a0a0a?style=flat-square&labelColor=b30000" alt="Category OReconnaissance"/>
-  <img src="https://img.shields.io/badge/License-GPL--3.0--only-0a0a0a?style=flat-square&labelColor=b30000" alt="License GPL-3.0-only"/>
-  <img src="https://img.shields.io/badge/Python-3.8%2B-0a0a0a?style=flat-square&labelColor=b30000" alt="Python 3.8+"/>
-  <img src="https://img.shields.io/badge/OwlSec-Toolkit-0a0a0a?style=flat-square&labelColor=b30000" alt="OwlSec Toolkit"/>
-  <img src="https://img.shields.io/badge/Version-1.0-0a0a0a?style=flat-square&labelColor=b30000" alt="Version 1.0"/>
+  <img src="https://img.shields.io/badge/Platform-Linux-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/Category-OReconnaissance-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/License-GPL--3.0--only-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/Python-3.8%2B-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/OwlSec-Toolkit-0a0a0a?style=flat-square&labelColor=b30000"/>
+  <img src="https://img.shields.io/badge/Version-2.0.0-0a0a0a?style=flat-square&labelColor=b30000"/>
 </p>
 
 <p align="center">
-  <a href="https://github.com/owlsecx/OAD/releases/tag/v1.0"><b>⬇️ Download v1.0</b></a> ·
+  <a href="https://github.com/owlsecx/OAD/releases/tag/v2.0.0"><b>⬇️ Download v2.0.0</b></a> ·
   <a href="https://owlsec.org"><b>owlsec.org</b></a>
 </p>
 
@@ -68,7 +68,10 @@ fix next to each one. That is OAD.
   HasSession / ACL edges
 - Weighted A+ … F grade with per-category subscores
 - MITRE ATT&CK tags and remediation references per rule
-- Export to TXT / Markdown / JSON / CSV / SARIF 2.1.0
+- **Accepted findings** — known exceptions with a reason and an optional end date;
+  they leave the grade but stay listed in every report
+- **Comparison** with an earlier audit — what is new, what was resolved, how the grade moved
+- Export to HTML (one self-contained page) / TXT / Markdown / JSON / CSV / SARIF 2.1.0
 - `--demo` generates an insecure sample AD dataset for a quick self-test
 - Interactive menu when started without arguments
 
@@ -86,7 +89,7 @@ fix next to each one. That is OAD.
 ## 📥 Install / Download
 
 **Prebuilt Linux x86-64 binary** — download `OAD` from the
-[v1.0 release](https://github.com/owlsecx/OAD/releases/tag/v1.0):
+[v2.0.0 release](https://github.com/owlsecx/OAD/releases/tag/v2.0.0):
 
 ```bash
 chmod +x OAD
@@ -114,12 +117,27 @@ OAD --path ./bloodhound_export.zip --paths
 OAD -p ad_dump/ --format-out json -o report.json --fail-on high
 OAD --path domain.ldif --format ldif --category kerberos,delegation
 OAD --path ./bh --min-severity medium --format-out sarif -o oad.sarif.json
+OAD ./bh --paths -o report.html            # format taken from the file name
+OAD ./bh --accept accepted.json            # known exceptions, see below
+OAD ./bh --baseline last-month.json        # new and resolved findings
+OAD --compare old.json new.json -o diff.html
 OAD --list-rules
 OAD --help
 ```
 
 `--fail-on <severity>` exits with code `2` when a finding at or above that
 severity is present, which makes it usable in CI.
+
+A comparison exits with code `3` when it finds something new.
+
+Accepted findings are a JSON list; `object` may use `*` and `?`, `expires` is optional:
+
+```json
+[{"rule": "KERB-001", "object": "SVC_*@CORP.LOCAL",
+  "reason": "gMSA migration planned", "expires": "2027-06-30"}]
+```
+
+The menu keeps its own list in `~/OAD/accepted.json`.
 
 Settings are stored in `~/OAD/config.json`; demo files go to `~/OAD/demo`.
 
@@ -136,7 +154,10 @@ oad/
   rules/          audit rules, one file per category
   paths.py        attack-path search
   grade.py        scoring
+  accept.py       accepted findings
   report.py       rendering and exports
+  compare.py      comparison of two audits
+  htmlkit.py      HTML page parts
   demo.py         sample dataset
 ```
 

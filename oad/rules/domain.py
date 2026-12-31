@@ -41,9 +41,9 @@ def r_functional(ad: ADData) -> Optional[Dict[str, Any]]:
         fl = str(d.get("extra", {}).get("functionallevel") or "")
         if not fl:
             continue
-        n = to_int(fl, 99)
         label = fl
-        if re.search(r"200(0|3|8)|Windows200", fl, re.I) or (isinstance(n, int) and 0 < n < 7):
+        year = re.search(r"20\d\d", fl)
+        if int(year.group()) < 2016 if year else 0 <= to_int(fl, 99) < 7:
             hits.append(d["name"])
             evi.append(f"{d['name']}: functionalLevel={label}")
     if not hits:
@@ -61,7 +61,8 @@ def r_sid_filter(ad: ADData) -> Optional[Dict[str, Any]]:
     hits, evi = [], []
     for t in ad.trusts:
         sf = t.get("sidfiltering")
-        if sf is False:
+        # trusts inside one forest never filter SIDs, by design
+        if sf is False and not t.get("withinforest"):
             hits.append(f"{t.get('source')}↔{t.get('target')}")
             evi.append(f"{t.get('source')} → {t.get('target')} "
                        f"({t.get('direction')}/{t.get('type')})")
@@ -107,8 +108,9 @@ def r_risky_gpo(ad: ADData) -> Optional[Dict[str, Any]]:
                      r"wdigest|llmnr|nbt.?ns|smbv1)")
     hits, evi = [], []
     for g in ad.gpos.values():
-        blob = " ".join([g.get("name", ""), g.get("extra", {}).get("gpcpath", ""),
-                         g.get("description", "")])
+        # only the part after the policy folder: the domain name is in every path
+        path = re.split(r"(?i)\\policies\\", g.get("extra", {}).get("gpcpath", ""))[-1]
+        blob = " ".join([g.get("name", ""), path, g.get("description", "")])
         if bad.search(blob):
             hits.append(g["name"])
             evi.append(f"{g['name']}: {g.get('extra', {}).get('gpcpath', '')[:60]}")

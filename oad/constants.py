@@ -72,6 +72,9 @@ EXPECTED_ACE_PRINCIPALS = ("DOMAIN ADMINS", "ENTERPRISE ADMINS", "ADMINISTRATORS
                            "ENTERPRISE DOMAIN CONTROLLERS", "SCHEMA ADMINS",
                            "KEY ADMINS", "ENTERPRISE KEY ADMINS", "CREATOR OWNER",
                            "ENTERPRISE READ-ONLY DOMAIN CONTROLLERS")
+# Same principals by SID, for data where the group itself was not collected
+EXPECTED_ACE_SIDS = ("S-1-5-18", "S-1-5-9", "S-1-5-10", "S-1-3-0", "S-1-5-32-544")
+EXPECTED_ACE_RIDS = (498, 512, 516, 518, 519, 526, 527)
 
 LEGACY_OS_PATTERNS: List[Tuple[str, str, str]] = [
     (r"windows\s*(nt|2000)",                      "critical", "Windows NT/2000"),
@@ -84,6 +87,6 @@ LEGACY_OS_PATTERNS: List[Tuple[str, str, str]] = [
     (r"windows\s*8(?!\.1)",                       "high",     "Windows 8"),
     (r"windows\s*8\.1",                           "medium",   "Windows 8.1"),
     (r"server\s*2012",                            "medium",   "Windows Server 2012/R2"),
-    (r"windows\s*10\s*(enterprise|pro)?\s*(1[0-9]0[0-9]|ltsb)", "low", "Windows 10 (old build)"),
+    (r"windows\s*10(?!.*ltsc)",                   "medium",   "Windows 10 (support ended Oct 2025)"),
 ]
 

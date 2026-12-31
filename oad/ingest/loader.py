@@ -24,7 +24,7 @@ def detect_format(name: str, text: str) -> Optional[str]:
         return "bloodhound"
     if ext in (".ldif", ".ldf") or re.match(r"(#.*\n)*\s*(version:\s*\d+\s*\n)?\s*dn:", head, re.I):
         return "ldif"
-    if re.search(r"^dn:\s", head, re.M) and re.search(r"^objectClass:", head, re.M | re.I):
+    if re.search(r"^dn::?\s", head, re.M | re.I):
         return "ldif"
     if ext in (".csv", ".tsv") or (head.count(",") + head.count(";") > 2 and "\n" in head):
         return "csv"

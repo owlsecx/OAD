@@ -3,9 +3,14 @@ from __future__ import annotations
 from typing import Any, Dict, Optional
 
 from ..config import CONFIG
-from ..constants import DANGEROUS_RIGHTS, EXPECTED_ACE_PRINCIPALS
+from ..constants import (
+    DANGEROUS_RIGHTS,
+    EXPECTED_ACE_PRINCIPALS,
+    EXPECTED_ACE_RIDS,
+    EXPECTED_ACE_SIDS,
+)
 from ..model import ADData
-from ..util import short_name
+from ..util import rid_of, short_name
 from .base import _enabled, finding_for, rule
 
 # ---------- PRIVILEGE ----------
@@ -83,16 +88,19 @@ def r_disabled_priv(ad: ADData) -> Optional[Dict[str, Any]]:
       refs=["https://attack.mitre.org/techniques/T1484/001/"])
 def r_dangerous_aces(ad: ADData) -> Optional[Dict[str, Any]]:
     hits, evi = [], []
-    targets = list(ad.tier0_groups()) + [u for u in ad.users.values()
-                                         if u["name"] in ad.privileged_users()
-                                         and ad.privileged_users()[u["name"]]["level"] == "critical"]
+    tier0 = {n for n, i in ad.privileged_users().items() if i["level"] == "critical"}
+    targets = (list(ad.domains.values()) + list(ad.tier0_groups())
+               + [u for u in ad.users.values() if u["name"] in tier0])
     for t in targets:
         for ace in t.get("aces", []):
             right = ace.get("right", "")
             if right not in DANGEROUS_RIGHTS:
                 continue
             prin = ad.label(ace.get("principal", ""))
-            if any(p in short_name(prin).upper() for p in EXPECTED_ACE_PRINCIPALS):
+            sid = str(ace.get("principal", "")).upper()
+            if (short_name(prin).upper() in EXPECTED_ACE_PRINCIPALS or prin in tier0
+                    or sid.endswith(EXPECTED_ACE_SIDS)
+                    or ("S-1-5-21-" in sid and rid_of(sid) in EXPECTED_ACE_RIDS)):
                 continue
             # also skip if principal itself is Tier-0
             po = ad.resolve(ace.get("principal", ""))
@@ -113,13 +121,11 @@ def r_dangerous_aces(ad: ADData) -> Optional[Dict[str, Any]]:
       remediation="Add Domain/Enterprise/Schema Admins to the Protected Users group (test carefully — it disables NTLM, CredSSP, DES, unconstrained).",
       refs=["https://docs.microsoft.com/en-us/windows-server/security/credentials-protection-and-management/protected-users-security-group"])
 def r_protected_users(ad: ADData) -> Optional[Dict[str, Any]]:
-    pu = None
-    for g in ad.groups.values():
-        if short_name(g["name"]).upper() == "PROTECTED USERS":
-            pu = g; break
-    if pu is None:
+    pus = [g for g in ad.groups.values()
+           if short_name(g["name"]).upper() == "PROTECTED USERS"]
+    if not pus:
         return None  # group not present in dataset — skip rather than false-alarm
-    pu_members = {n.upper() for n in ad.effective_members(pu)}
+    pu_members = {n.upper() for g in pus for n in ad.effective_members(g)}
     hits = []
     for name, info in ad.privileged_users().items():
         if info["level"] != "critical":

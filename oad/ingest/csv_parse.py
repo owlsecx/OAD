@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import csv
 import io
-from typing import Any, Dict, Optional, Tuple
+import re
+from typing import Any, Dict, Optional, Set, Tuple
 
 from ..model import ADData, _blank_obj
 from ..util import as_list, dn_to_domain, short_name, to_bool, to_epoch, to_int
@@ -40,14 +41,20 @@ _CSV_ALIASES: Dict[str, Tuple[str, ...]] = {
     "sensitive":    ("accountnotdelegated", "sensitive"),
 }
 
-def _csv_kind(row: Dict[str, str], header_kind: Optional[str]) -> str:
+def _csv_kind(row: Dict[str, str], header_kind: Optional[str]) -> Optional[str]:
     oc = (row.get("objectclass") or "").lower()
+    if "managedserviceaccount" in oc:
+        return "user"
+    if "contact" in oc:
+        return None
     if "computer" in oc:
         return "computer"
-    if "group" in oc:
+    if "group" in re.split(r"[^a-z-]+", oc):
         return "group"
     if "user" in oc or "person" in oc:
         return "user"
+    if re.search(r"organizationalunit|container|domain|policy|dns|trust|foreign", oc):
+        return None         # directory object that is not an account
     if header_kind:
         return header_kind
     sam = row.get("sam") or ""
@@ -72,10 +79,11 @@ def parse_csv(text: str, src: str, ad: ADData) -> Dict[str, Any]:
     except (StopIteration, csv.Error):
         stat["error"] = "no header"; return stat
     colmap: Dict[int, str] = {}
-    for i, h in enumerate(header):
-        for field, aliases in _CSV_ALIASES.items():
-            if h in aliases and field not in colmap.values():
-                colmap[i] = field; break
+    # aliases are in order of preference, whatever the column order in the file
+    for field, aliases in _CSV_ALIASES.items():
+        for h in aliases:
+            if h in header and header.index(h) not in colmap:
+                colmap[header.index(h)] = field; break
     if not colmap:
         stat["error"] = "no recognised AD columns"; return stat
     header_kind: Optional[str] = None
@@ -85,12 +93,24 @@ def parse_csv(text: str, src: str, ad: ADData) -> Dict[str, Any]:
     elif "member" in hs or "groupscope" in hs or "groupcategory" in hs:
         header_kind = "group"
     stat["type"] = header_kind or "users"
+    unexpanded: Set[str] = set()
+    bad_dates: Set[str] = set()
     for lineno, cells in enumerate(reader, 2):
         try:
             if not any(c.strip() for c in cells):
                 continue
             row = {colmap[i]: cells[i].strip() for i in colmap if i < len(cells)}
+            for f, v in row.items():
+                if v.startswith("Microsoft.ActiveDirectory.Management."):
+                    # Export-Csv wrote the type name instead of the values
+                    row[f] = ""; unexpanded.add(f)
+                elif (f in ("lastlogon", "pwdlastset") and to_epoch(v) is None
+                      and re.search(r"[1-9]", v) and v != "-1"
+                      and not re.fullmatch(r"922337203685477\d{4}|9\.22337E\+18", v)):
+                    bad_dates.add(f"{f} '{v[:30]}'")
             kind = _csv_kind(row, header_kind)
+            if kind is None:
+                continue
             o = _blank_obj(kind)
             o["source"] = src
             o["sam"] = row.get("sam", "")
@@ -129,5 +149,11 @@ def parse_csv(text: str, src: str, ad: ADData) -> Dict[str, Any]:
         except Exception as e:
             stat["errors"] += 1
             ad.warnings.append(f"{src}:{lineno}: bad CSV row ({e.__class__.__name__})")
+    if unexpanded:
+        ad.warnings.append(f"{src}: no usable values in column(s) {', '.join(sorted(unexpanded))} "
+                           "- expand them with -join ';' before Export-Csv")
+    if bad_dates:
+        ad.warnings.append(f"{src}: {len(bad_dates)} date(s) not understood, "
+                           f"e.g. {sorted(bad_dates)[0]}")
     return stat
 

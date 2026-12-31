@@ -47,7 +47,7 @@ def r_legacy_os(ad: ADData) -> Optional[Dict[str, Any]]:
         if not _enabled(c) or not c.get("os"):
             continue
         for pat, sev, label in LEGACY_OS_PATTERNS:
-            if re.search(pat, c["os"], re.I):
+            if re.search(pat, re.sub(r"[®™]|\((r|tm)\)", "", c["os"], flags=re.I), re.I):
                 hits.append(c["name"])
                 evi.append(f"{c['name']}: {c['os']} ({label})")
                 if _SEV_RANK[sev] > _SEV_RANK[worst]:

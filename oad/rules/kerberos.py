@@ -5,8 +5,8 @@ from typing import Any, Dict, Optional
 from ..config import CONFIG
 from ..constants import UAC
 from ..model import ADData
-from ..util import days_since, fmt_ts, short_name, to_int
-from .base import _user_list, finding_for, rule
+from ..util import days_since, fmt_ts, to_int
+from .base import _is_krbtgt, _user_list, finding_for, rule
 
 # ---------- KERBEROS ----------
 @rule("KERB-001", "kerberos", "high",
@@ -18,9 +18,9 @@ from .base import _user_list, finding_for, rule
 def r_kerberoast(ad: ADData) -> Optional[Dict[str, Any]]:
     hits, evi = [], []
     for u in _user_list(ad):
-        if u.get("gmsa"):
+        if u.get("gmsa") or _is_krbtgt(u):
             continue
-        spns = [s for s in u.get("spns", []) if s and not str(s).upper().startswith("KRBTCG")]
+        spns = [str(s) for s in u.get("spns", []) if s]
         if spns:
             hits.append(u["name"])
             evi.append(f"{u['name']}: {', '.join(spns[:4])}" + ("…" if len(spns) > 4 else ""))
@@ -65,7 +65,7 @@ def r_krbtgt(ad: ADData) -> Optional[Dict[str, Any]]:
     maxd = int(CONFIG.get("krbtgt_max_days", 180))
     hits, evi = [], []
     for u in ad.users.values():
-        if short_name(u["name"]).upper() != "KRBTGT" and u.get("sam", "").upper() != "KRBTGT":
+        if not _is_krbtgt(u):
             continue
         d = days_since(u.get("pwdlastset"))
         if d is None or d >= maxd:

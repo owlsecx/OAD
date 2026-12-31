@@ -7,7 +7,7 @@ from ..config import CONFIG
 from ..constants import PRIV_GROUP_NAMES, UAC
 from ..model import ADData
 from ..util import days_since, short_name, to_int
-from .base import _enabled, _user_list, finding_for, rule
+from .base import _enabled, _is_krbtgt, _user_list, finding_for, rule
 
 # ---------- ACCOUNT HYGIENE ----------
 @rule("ACCT-001", "accounts", "critical",
@@ -36,7 +36,7 @@ def r_pwd_never(ad: ADData) -> Optional[Dict[str, Any]]:
                         f"{len(hits)} enabled user(s) have PasswordNeverExpires set.")
 
 @rule("ACCT-003", "accounts", "high",
-      "Privileged users with reversible password encryption",
+      "Accounts with reversible password encryption",
       mitre=["T1003"],
       remediation="Clear ENCRYPTED_TEXT_PWD_ALLOWED (UAC 0x80) and reset the password.",
       refs=["https://docs.microsoft.com/en-us/windows/security/threat-protection/security-policy-settings/store-passwords-using-reversible-encryption"])
@@ -93,8 +93,10 @@ def r_admincount(ad: ADData) -> Optional[Dict[str, Any]]:
     priv = set(ad.privileged_users())
     hits = []
     for u in ad.users.values():
-        if not u.get("admincount"):
+        if not u.get("admincount") or _is_krbtgt(u):    # krbtgt is protected by itself
             continue
+        if not ad.groups and not u.get("memberof"):
+            continue        # group data was not collected, cannot tell
         if u["name"] in priv:
             continue
         # also check by short name / transitive membership

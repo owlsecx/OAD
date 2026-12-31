@@ -63,6 +63,8 @@ class ADData:
             for k in (obj.get("sid", ""), obj.get("dn", ""), obj.get("name", "")):
                 if k and k.upper() in idx and idx[k.upper()][0] == kind:
                     existing = bucket.get(idx[k.upper()][1])
+                    if existing is not None and self._different(existing, obj):
+                        existing = None
                     if existing is not None:
                         key = idx[k.upper()][1]
                         break
@@ -82,6 +84,21 @@ class ADData:
             self._name_index.setdefault(short_name(obj["name"]).upper(), (kind, key))
         if obj.get("sam"):
             self._name_index.setdefault(obj["sam"].upper(), (kind, key))
+
+    @staticmethod
+    def _different(a: Dict[str, Any], b: Dict[str, Any]) -> bool:
+        """True when two objects share a name but are clearly not the same one."""
+        if a.get("sid") and b.get("sid"):
+            return a["sid"].upper() != b["sid"].upper()
+        if a["kind"] in ("ou", "gpo") and a.get("dn") and b.get("dn"):
+            return a["dn"].upper() != b["dn"].upper()
+        return False
+
+    def add_trust(self, trust: Dict[str, Any]) -> None:
+        """Store a trust once, even when the same data is loaded twice."""
+        key = (trust["source"].upper(), trust["target"].upper())
+        if key not in {(t["source"].upper(), t["target"].upper()) for t in self.trusts}:
+            self.trusts.append(trust)
 
     @staticmethod
     def _merge(a: Dict[str, Any], b: Dict[str, Any]) -> None:
@@ -157,21 +174,7 @@ class ADData:
                     o["name"].split("@", 1)[1].upper() if "@" in o.get("name", "") else "")
             if o["kind"] == "computer" and "DOMAIN CONTROLLERS" in o.get("dn", "").upper():
                 o["is_dc"] = True
-        # group membership consistency
-        for g in self.groups.values():
-            for m in list(g.get("members", [])):
-                mo = self.resolve(m)
-                if mo is not None:
-                    ref = g.get("sid") or g.get("dn") or g["name"]
-                    if ref not in mo["memberof"] and g["name"] not in mo["memberof"]:
-                        mo["memberof"].append(ref)
-        for o in list(self.users.values()) + list(self.computers.values()) + list(self.groups.values()):
-            for gref in list(o.get("memberof", [])):
-                g = self.resolve(gref)
-                if g is not None and g["kind"] == "group":
-                    ref = o.get("sid") or o.get("dn") or o["name"]
-                    if ref not in g["members"] and o["name"] not in g["members"]:
-                        g["members"].append(ref)
+        self._link_groups()
         # DC detection from "Domain Controllers" group (RID 516)
         for g in self.groups.values():
             if rid_of(g.get("sid", "")) == 516 or short_name(g["name"]).upper() == "DOMAIN CONTROLLERS":
@@ -185,6 +188,46 @@ class ADData:
                 dobj = _blank_obj("domain")
                 dobj.update({"name": d, "domain": d, "source": "derived"})
                 self.add(dobj)
+
+    def _link_groups(self) -> None:
+        """Make memberOf and members agree, each link stored once."""
+        principals = (list(self.users.values()) + list(self.computers.values())
+                      + list(self.groups.values()))
+        # groups known only from a memberOf DN (user-only LDIF / CSV exports)
+        for o in principals:
+            for ref in o["memberof"]:
+                if re.match(r"CN=.+,DC=", str(ref), re.I) and self.resolve(ref) is None:
+                    g = _blank_obj("group")
+                    dom = dn_to_domain(ref)
+                    g.update({"name": f"{short_name(ref)}@{dom}".upper(), "sam": short_name(ref),
+                              "dn": ref, "domain": dom, "source": "derived"})
+                    self.add(g)
+
+        def ref_of(o: Dict[str, Any]) -> str:
+            return o.get("sid") or o.get("dn") or o["name"]
+
+        links: Dict[int, Dict[Any, str]] = {}   # object -> {linked object: reference}
+        for o in list(self.groups.values()):
+            for m in o["members"]:
+                mo = self.resolve(m)
+                links.setdefault(id(o), {})[id(mo) if mo else str(m)] = ref_of(mo) if mo else m
+        ups: Dict[int, Dict[Any, str]] = {}
+        for o in principals:
+            for gref in o["memberof"]:
+                g = self.resolve(gref)
+                if g is not None and g["kind"] != "group":
+                    continue
+                ups.setdefault(id(o), {})[id(g) if g else str(gref)] = ref_of(g) if g else gref
+                if g is not None:
+                    links.setdefault(id(g), {})[id(o)] = ref_of(o)
+        for g in self.groups.values():
+            g["members"] = list(links.get(id(g), {}).values())
+            for m in g["members"]:
+                mo = self.resolve(m)
+                if mo is not None:
+                    ups.setdefault(id(mo), {})[id(g)] = ref_of(g)
+        for o in list(self.users.values()) + list(self.computers.values()) + list(self.groups.values()):
+            o["memberof"] = list(ups.get(id(o), {}).values())
 
     # -- group helpers --------------------------------------------
     def priv_level(self, g: Dict[str, Any]) -> Optional[str]:

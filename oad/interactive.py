@@ -4,12 +4,14 @@ import concurrent.futures as cf
 import json
 import sys
 import time
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from . import __author__, __version__, __website__, ui
+from .accept import is_expired, load_accepted, save_accepted
 from .audit import run_audit
+from .compare import compare_reports, diff_to_html, load_report, render_diff
 from .config import CONFIG, _CONFIG_FILE, _DEFAULT_CONFIG, _DEMO_DIR, save_config
 from .demo import generate_demo_dataset
 from .findings import CATEGORIES, _SEV_RANK, sev_label
@@ -17,7 +19,7 @@ from .ingest import load_inputs
 from .model import ADData
 from .output import offer_save
 from .paths import find_attack_paths
-from .report import offer_export, render_paths, render_report
+from .report import offer_export, render_paths, render_report, render_sources
 from .rules import RULES
 from .ui import (
     C,
@@ -34,7 +36,7 @@ from .ui import (
     table,
     wrap_print,
 )
-from .util import fmt_ts
+from .util import fmt_ts, to_epoch
 
 # ═══════════════════════════════════════════════════════════════
 # INTERACTIVE MODULES
@@ -68,13 +70,26 @@ def _run_with_spinner(label: str, fn: Callable, *args: Any, **kwargs: Any) -> An
             sys.stdout.write("\r" + " " * 40 + "\r")
         return fut.result()
 
+def _accepted_entries() -> List[Dict[str, str]]:
+    """The saved accepted-findings list; a broken file is reported, not used."""
+    path = CONFIG["accepted_file"]
+    if not Path(path).expanduser().exists():
+        return []
+    try:
+        return load_accepted(path)
+    except (OSError, ValueError) as e:
+        err(f"Accepted findings not applied — {e}")
+        return []
+
 def _load_and_audit(paths: List[str], categories: Optional[List[str]] = None,
                     min_sev: Optional[str] = None,
                     with_paths: bool = True) -> Tuple[ADData, Dict[str, Any], List[Dict[str, Any]]]:
+    entries = _accepted_entries()
     def _do() -> Tuple[ADData, Dict[str, Any], List[Dict[str, Any]]]:
         ad = load_inputs(paths)
         rep = run_audit(ad, categories=categories,
-                        min_severity=min_sev or CONFIG.get("min_severity", "info"))
+                        min_severity=min_sev or CONFIG.get("min_severity", "info"),
+                        accepted=entries)
         paths_out: List[Dict[str, Any]] = []
         if with_paths and not ad.is_empty():
             paths_out = find_attack_paths(ad)
@@ -87,12 +102,25 @@ def _remember(ad: ADData, report: Dict[str, Any],
     _LAST["report"] = report
     _LAST["paths"] = paths
 
+def _nothing_loaded(ad: ADData, report: Dict[str, Any]) -> bool:
+    """Show why no object was loaded instead of grading an empty dataset."""
+    if not ad.is_empty():
+        return False
+    render_sources(report)
+    err("No AD objects loaded — nothing to grade.")
+    for s in ad.sources:
+        if s.get("error"):
+            err(f"{s['file']}: {s['error']}")
+    return True
+
 def module_full_audit() -> None:
     print_header("Full Offline AD Audit")
     paths = _ask_paths()
     if not paths:
         return
     ad, rep, apaths = _load_and_audit(paths)
+    if _nothing_loaded(ad, rep):
+        return
     _remember(ad, rep, apaths)
     render_report(rep, apaths, verbose=True)
     if confirm("Export report?", False):
@@ -104,6 +132,8 @@ def module_category(cats: List[str], title: str) -> None:
     if not paths:
         return
     ad, rep, apaths = _load_and_audit(paths, categories=cats, with_paths=False)
+    if _nothing_loaded(ad, rep):
+        return
     _remember(ad, rep, None)
     render_report(rep, None, verbose=True)
     if confirm("Export report?", False):
@@ -116,7 +146,8 @@ def module_attack_paths() -> None:
         if not paths:
             return
         ad = _run_with_spinner("Loading", load_inputs, paths)
-        _LAST["ad"] = ad
+        if not ad.is_empty():
+            _LAST["ad"] = ad
     else:
         ad = _LAST["ad"]
         info("Reusing last loaded dataset.")
@@ -124,6 +155,9 @@ def module_attack_paths() -> None:
         err("No AD objects loaded."); return
     seed = ask("Start principal(s) — blank = auto (Kerberoastable / AS-REP / unconstrained)")
     starts = [s.strip() for s in seed.split(",") if s.strip()] or None
+    for s in starts or []:
+        if ad.resolve(s) is None:
+            err(f"Start principal not found in the data: {s}")
     apaths = _run_with_spinner("Computing paths", find_attack_paths, ad, starts)
     _LAST["paths"] = apaths
     render_paths(apaths)
@@ -145,6 +179,73 @@ def module_demo() -> None:
     if confirm("Export demo report?", True):
         offer_export(rep, apaths, label="demo")
 
+def module_compare() -> None:
+    print_header("Compare Two Audits")
+    hint("Both files are JSON reports exported by OAD.")
+    old_p = ask("Older report (.json)")
+    if not old_p:
+        return
+    last = _LAST.get("report")
+    new_p = ask("Newer report (.json)" + (" — blank = last audit" if last else ""))
+    try:
+        old = load_report(old_p.strip("'\""))
+        if not new_p and not last:
+            err("No newer report given."); return
+        new = load_report(new_p.strip("'\"")) if new_p else last
+    except (OSError, ValueError) as e:
+        err(str(e)); return
+    diff = compare_reports(old, new)
+    render_diff(diff)
+    if confirm("Export comparison as HTML?", False):
+        offer_save(diff_to_html(diff), f"oad-compare-{datetime.now().strftime('%Y%m%d-%H%M%S')}.html",
+                   ask_first=False)
+
+def module_accepted() -> None:
+    path = CONFIG["accepted_file"]
+    while True:
+        print_header("Accepted Findings")
+        try:
+            entries = load_accepted(path) if Path(path).expanduser().exists() else []
+        except (OSError, ValueError) as e:
+            err(str(e)); return
+        info(f"File: {path}")
+        for i, a in enumerate(entries, 1):
+            state = color("expired", C.RED) if is_expired(a) else a.get("expires") or "no end date"
+            print(f"  {color(f'[{i}]', C.GREEN)}  {a['rule']}  {a['object']}  — {a['reason']}  ({state})")
+        if not entries:
+            hint("Nothing accepted yet. Accepted objects leave the grade but stay in the report.")
+        print(f"  {color('[N]', C.YELLOW)}  Accept a finding")
+        print(f"  {color('[B]', C.RED)}  Back   (a number removes that entry)")
+        ch = ask("Choose").upper()
+        if ch in ("B", ""):
+            return
+        if ch.isdigit() and 1 <= int(ch) <= len(entries):
+            gone = entries.pop(int(ch) - 1)
+            save_accepted(path, entries); ok(f"Removed {gone['rule']} {gone['object']}")
+            continue
+        if ch != "N":
+            err("Invalid choice."); continue
+        rid = ask("Rule id, e.g. KERB-001").upper()
+        if rid not in {r.rid for r in RULES}:
+            err("Unknown rule — see List Rules."); continue
+        found = next((f for f in (_LAST.get("report") or {}).get("findings", []) if f["id"] == rid), None)
+        for o in (found or {}).get("objects", [])[:20]:
+            print(f"      · {o}")
+        obj, why = ask("Object (* and ? allowed)"), ask("Reason")
+        until = ask("Until YYYY-MM-DD — blank = no end date")
+        if not obj or not why:
+            err("An object and a reason are needed."); continue
+        try:
+            if until:
+                date.fromisoformat(until)
+        except ValueError:
+            err("Use a date such as 2027-06-30."); continue
+        entries.append({"rule": rid, "object": obj, "reason": why, **({"expires": until} if until else {})})
+        try:
+            save_accepted(path, entries); ok("Saved — used from the next audit.")
+        except OSError as e:
+            err(f"Cannot save: {e}"); return
+
 def module_list_rules() -> None:
     print_header(f"Rules ({len(RULES)})")
     rows = []
@@ -162,7 +263,8 @@ def module_inventory() -> None:
         if not paths:
             return
         ad = _run_with_spinner("Loading", load_inputs, paths)
-        _LAST["ad"] = ad
+        if not ad.is_empty():
+            _LAST["ad"] = ad
     else:
         ad = _LAST["ad"]
     if ad.is_empty():
@@ -177,6 +279,9 @@ def module_inventory() -> None:
     ch = menu_choice(opts)
     if ch in (None, "B"):
         return
+    total = {"1": len(ad.users), "2": len(ad.computers), "3": len(ad.groups)}.get(ch, 0)
+    if total > 60:
+        hint(f"Showing the first 60 of {total}.")
     if ch == "1":
         rows = [[u["name"][:40], "Y" if u.get("enabled") else "n",
                  str(len(u.get("spns", []))),
@@ -249,6 +354,10 @@ def module_settings() -> None:
                     nv = float(v)
                 else:
                     nv = v
+                    if k == "reference_now":
+                        nv = "" if v.lower() == "now" else v
+                        if nv and not to_epoch(nv):
+                            raise ValueError("use a date such as 2026-01-31, or 'now'")
                     if k == "min_severity" and nv not in _SEV_RANK:
                         raise ValueError(f"must be one of {list(_SEV_RANK)}")
                 CONFIG[k] = nv

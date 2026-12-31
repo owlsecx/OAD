@@ -28,6 +28,7 @@ _DEFAULT_CONFIG: Dict[str, Any] = {
     "min_severity":         "info",
     "save_dir":             str(_APP_DIR),
     "clipboard":            True,
+    "accepted_file":        str(_APP_DIR / "accepted.json"),
 }
 
 def load_config() -> Dict[str, Any]:

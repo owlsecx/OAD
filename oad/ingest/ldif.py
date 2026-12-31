@@ -13,6 +13,9 @@ from ..util import decode_sid, dn_to_domain, short_name, to_epoch, to_int
 _BINARY_ATTRS = {"objectsid", "objectguid", "sidhistory", "msds-allowedtoactonbehalfofotheridentity",
                  "ntsecuritydescriptor"}
 
+_MSA_CLASSES = {"msds-groupmanagedserviceaccount", "msds-managedserviceaccount",
+                "msds-delegatedmanagedserviceaccount"}
+
 def iter_ldif_records(text: str) -> Iterable[Dict[str, List[Any]]]:
     """Yield LDIF records as {attr_lower: [values]} — folded lines, base64, comments."""
     lines: List[str] = []
@@ -64,6 +67,10 @@ def _ldap_sid(v: Any) -> str:
 def _ldif_kind(rec: Dict[str, List[Any]]) -> Optional[str]:
     oc = {str(x).lower() for x in rec.get("objectclass", [])}
     cat = str(_first(rec, "objectcategory") or "").lower()
+    if oc & _MSA_CLASSES:
+        return "user"       # managed service accounts also carry the computer class
+    if "contact" in oc:
+        return None         # address-book entry, cannot log on
     if "computer" in oc or "cn=computer" in cat:
         return "computer"
     if "grouppolicycontainer" in oc:
@@ -124,7 +131,7 @@ def _ldif_object(kind: str, rec: Dict[str, List[Any]], src: str) -> Dict[str, An
         o["laps"] = any(rec.get(a) for a in laps_attrs)
     if kind == "user":
         oc = {str(x).lower() for x in rec.get("objectclass", [])}
-        o["gmsa"] = "msds-groupmanagedserviceaccount" in oc
+        o["gmsa"] = bool(oc & _MSA_CLASSES)
     if kind == "domain":
         o["extra"]["functionallevel"] = str(_first(rec, "msds-behavior-version") or "")
         o["extra"]["machineaccountquota"] = _first(rec, "ms-ds-machineaccountquota")
@@ -150,6 +157,7 @@ def _ldif_trust(rec: Dict[str, List[Any]], src: str) -> Dict[str, Any]:
         "type": {1: "Downlevel", 2: "Uplevel", 3: "MIT"}.get(to_int(_first(rec, "trusttype"), 0), "?"),
         "transitive": not bool(attrs & 0x1),
         # QUARANTINED_DOMAIN (0x4) = SID filtering; FOREST_TRANSITIVE (0x8) has it by default
+        "withinforest": bool(attrs & 0x20),
         "sidfiltering": bool(attrs & 0x4) or (bool(attrs & 0x8) and not attrs & 0x40),
         "tgtdelegation": bool(attrs & 0x800),
     }
@@ -162,7 +170,7 @@ def parse_ldif(text: str, src: str, ad: ADData) -> Dict[str, Any]:
             if kind is None:
                 continue
             if kind == "trust":
-                ad.trusts.append(_ldif_trust(rec, src)); stat["objects"] += 1; continue
+                ad.add_trust(_ldif_trust(rec, src)); stat["objects"] += 1; continue
             ad.add(_ldif_object(kind, rec, src))
             stat["objects"] += 1
         except Exception as e:

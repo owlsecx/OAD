@@ -6,8 +6,10 @@ import time
 from . import __website__, ui
 from .interactive import (
     module_about,
+    module_accepted,
     module_attack_paths,
     module_category,
+    module_compare,
     module_demo,
     module_full_audit,
     module_inventory,
@@ -32,6 +34,8 @@ _MENU_ITEMS = [
     ("9",  C.MAGENTA, "Inventory Browser",   "users / computers / groups / trusts"),
     ("10", C.BLUE,    "Demo Dataset",        "generate & audit insecure sample AD"),
     ("11", C.BLUE,    "List Rules",          "every rule id, severity, MITRE"),
+    ("12", C.BLUE,    "Compare Audits",      "what is new and what was resolved"),
+    ("13", C.BLUE,    "Accepted Findings",   "known exceptions with reason and end date"),
     ("S",  C.YELLOW,  "Settings",            "thresholds, save dir, clipboard"),
     ("A",  C.YELLOW,  "About",               "version & grading model"),
     ("X",  C.RED,     "Exit",                ""),
@@ -49,6 +53,8 @@ _DISPATCH = {
     "9":  module_inventory,
     "10": module_demo,
     "11": module_list_rules,
+    "12": module_compare,
+    "13": module_accepted,
     "S":  module_settings,
     "A":  module_about,
 }

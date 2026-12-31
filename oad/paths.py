@@ -14,6 +14,16 @@ from .util import short_name
 # ATTACK-PATH ENGINE (offline BFS over BloodHound-style edges)
 # ═══════════════════════════════════════════════════════════════
 
+def _delegation_target(ad: ADData, ref: str) -> str:
+    """Name of the computer behind a SID or an SPN such as cifs/srv1.corp.local:445."""
+    if ad.resolve(ref) is None and "/" in ref:
+        host = ref.split("/")[1].split(":")[0]
+        for name in (host, host + "$"):
+            o = ad.resolve(name)
+            if o is not None and o["kind"] == "computer":
+                return o["name"]
+    return ad.label(ref)
+
 def _edge_graph(ad: ADData) -> Dict[str, List[Tuple[str, str]]]:
     """Build adjacency: name → [(edge_label, neighbour_name), ...]."""
     g: Dict[str, List[Tuple[str, str]]] = {}
@@ -32,13 +42,12 @@ def _edge_graph(ad: ADData) -> Dict[str, List[Tuple[str, str]]]:
             add(ad.label(a), "AdminTo", o["name"])
         for s in o.get("sessions", []):
             add(o["name"], "HasSession", ad.label(s))
-            add(ad.label(s), "SessionOn", o["name"])
         for ace in o.get("aces", []):
             right = ace.get("right", "")
             if right in DANGEROUS_RIGHTS:
                 add(ad.label(ace.get("principal", "")), right, o["name"])
         for t in o.get("allowedtodelegate", []):
-            add(o["name"], "AllowedToDelegate", ad.label(t) if ad.resolve(t) else str(t))
+            add(o["name"], "AllowedToDelegate", _delegation_target(ad, str(t)))
         for t in o.get("rbcd", []):
             if t != "(security descriptor present)":
                 add(ad.label(t), "AllowedToAct", o["name"])

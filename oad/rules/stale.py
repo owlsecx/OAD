@@ -16,6 +16,8 @@ from .base import _enabled, _user_list, finding_for, rule
 def r_stale_users(ad: ADData) -> Optional[Dict[str, Any]]:
     maxd = int(CONFIG.get("stale_user_days", 90))
     hits, evi = [], []
+    if not any(u.get("lastlogon") for u in ad.users.values()):
+        return None         # logon dates were not collected
     for u in _user_list(ad):
         if short_name(u["name"]).upper() in ("KRBTGT", "GUEST", "DEFAULTACCOUNT"):
             continue
@@ -40,6 +42,8 @@ def r_stale_users(ad: ADData) -> Optional[Dict[str, Any]]:
 def r_stale_computers(ad: ADData) -> Optional[Dict[str, Any]]:
     maxd = int(CONFIG.get("stale_computer_days", 90))
     hits, evi = [], []
+    if not any(c.get("lastlogon") for c in ad.computers.values()):
+        return None         # logon dates were not collected
     for c in ad.computers.values():
         if not _enabled(c):
             continue
